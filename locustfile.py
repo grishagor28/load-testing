@@ -4,15 +4,19 @@
 Тестирует основные эндпоинты через балансировщик нагрузки Nginx.
 
 Запуск:
-    locust -f locustfile.py --host http://localhost
+    locust -f locustfile.py
 
 Затем открыть http://localhost:8089 в браузере.
 """
 
 import random
 import string
-from locust import HttpUser, task, between, events
-from locust.runners import MasterRunner
+from locust import HttpUser, task, between
+from locust.clients import HttpSession
+
+
+AUTH_URL = "http://localhost:8001"
+TODO_URL = "http://localhost:8002"
 
 
 def random_string(length: int = 8) -> str:
@@ -24,6 +28,8 @@ class TodoUser(HttpUser):
     Симулирует одного пользователя приложения.
     Между запросами ждёт от 1 до 3 секунд.
     """
+    # host не используется — каждый запрос идёт на свой URL напрямую
+    host = AUTH_URL
     wait_time = between(1, 3)
     token: str = None
     category_id: int = None
@@ -35,14 +41,14 @@ class TodoUser(HttpUser):
 
         # Регистрация
         self.client.post(
-            "/auth/register",
+            AUTH_URL + "/auth/register",
             json={"username": username, "password": password},
             name="/auth/register",
         )
 
         # Вход
         res = self.client.post(
-            "/auth/login",
+            AUTH_URL + "/auth/login",
             json={"username": username, "password": password},
             name="/auth/login",
         )
@@ -52,7 +58,7 @@ class TodoUser(HttpUser):
         # Создать категорию для работы
         if self.token:
             res = self.client.post(
-                "/categories/",
+                TODO_URL + "/categories/",
                 json={"name": "Test category"},
                 headers=self._auth_headers(),
                 name="/categories/ [POST]",
@@ -69,7 +75,7 @@ class TodoUser(HttpUser):
         if not self.token:
             return
         self.client.get(
-            "/tasks/",
+            TODO_URL + "/tasks/",
             headers=self._auth_headers(),
             name="/tasks/ [GET]",
         )
@@ -80,7 +86,7 @@ class TodoUser(HttpUser):
         if not self.token:
             return
         self.client.post(
-            "/tasks/",
+            TODO_URL + "/tasks/",
             json={
                 "title": f"Task {random_string()}",
                 "description": "Load test task",
@@ -97,7 +103,7 @@ class TodoUser(HttpUser):
         if not self.token:
             return
         self.client.get(
-            "/categories/",
+            TODO_URL + "/categories/",
             headers=self._auth_headers(),
             name="/categories/ [GET]",
         )
